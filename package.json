@@ -1,0 +1,44 @@
+{
+  "name": "@kubohiroya/turbowarp-plus-editor-media-editor",
+  "version": "0.1.0",
+  "description": "Bitmap, SVG and sound file editors for the file tabs of TurboWarp Plus Editor",
+  "type": "module",
+  "license": "MPL-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kubohiroya/turbowarp-plus-editor-media-editor.git"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.ja.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node scripts/build-frames.mjs && vite build && tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/*.test.js",
+    "prepack": "npm run build",
+    "test:browser": "npm run build && node --test test/*.browser.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@svgedit/svgcanvas": "7.5.0",
+    "pathseg": "1.2.1",
+    "tui-image-editor": "3.15.3",
+    "typescript": "6.0.3",
+    "vite": "8.4.0",
+    "wavesurfer.js": "8.1.7"
+  }
+}
