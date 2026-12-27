@@ -29,7 +29,7 @@ if (mediaKind(file.name)) {
 - `parent` needs a height. Each editor is loaded only when a file of its kind is opened.
 - `save` resolves with the name the file was saved under. When `copy` is true the original must not be overwritten.
 - With `copyOnly`, edits always go to a new file. Use it for project assets, whose names are the hash of their content.
-- The session has `save()`, `isDirty()`, `readUnsaved()` and `dispose()`. `onDirtyChange` tells when to look at them again.
+- The session has `copy` (whether saving writes a new file), `save()`, `isDirty()`, `readUnsaved()` and `dispose()`. `onDirtyChange` tells when to look at them again.
 
 ## Safety and limits
 

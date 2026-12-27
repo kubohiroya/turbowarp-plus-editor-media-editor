@@ -29,7 +29,7 @@ if (mediaKind(file.name)) {
 - `parent` には高さが必要です。各エディターは、その種類のファイルを開いたときにだけ読み込みます。
 - `save` は、実際に保存した名前を返します。`copy` が true のときは、元のファイルを上書きしてはいけません。
 - `copyOnly` を指定すると、編集した内容は必ず新しいファイルに保存します。名前が内容のハッシュになっている作品の素材に使います。
-- 戻り値には `save()`・`isDirty()`・`readUnsaved()`・`dispose()` があります。状態が変わると `onDirtyChange` を呼びます。
+- 戻り値には `copy`（保存先が別のファイルになるか）・`save()`・`isDirty()`・`readUnsaved()`・`dispose()` があります。状態が変わると `onDirtyChange` を呼びます。
 
 ## 安全性と制限
 

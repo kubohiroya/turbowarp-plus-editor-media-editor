@@ -55,6 +55,8 @@ export type MediaEditorOptions = {
     hostSaveShortcut?: boolean;
 };
 export type MediaEditorSession = {
+    /** Saving writes a new file instead of this one. */
+    readonly copy: boolean;
     save(): Promise<void>;
     isDirty(): boolean;
     /** The edited file, a moment behind the screen, or undefined with nothing to save. */
@@ -216,6 +218,7 @@ export function mountMediaEditor(parent: HTMLElement, options: MediaEditorOption
     })().catch(fail);
 
     return {
+        copy,
         save,
         isDirty: () => dirty,
         readUnsaved: () => dirty ? latest : undefined,
