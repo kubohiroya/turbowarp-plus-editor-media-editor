@@ -1,4 +1,4 @@
-import type {FromFrame, ToFrame} from './frames/protocol.js';
+import type {FrameConnect, FromFrame, ToFrame} from './frames/protocol.js';
 
 // Nothing in the frame may use the network: SVG files and the bitmap editor's usage statistics would otherwise.
 const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:";
@@ -19,28 +19,26 @@ type FrameOptions = {
 /** Runs an editor in a frame of its own, apart from the page's scripts, styles, keys and data. */
 export function openFrame(parent: HTMLElement, options: FrameOptions) {
     const {ownerDocument} = parent;
-    const browser = ownerDocument.defaultView!;
     const frame = ownerDocument.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.title = options.title;
     frame.className = 'twpm-frame';
+    // The tab may show in another window than the one this code runs in, and move between windows. Messages to a window name
+    // the code's window as their source and arrive only at the frame's current parent, so the two talk through a port.
+    // The key shows the frame which port is ours; other frames of the page can post to it, but cannot read it.
+    const key = Array.from(crypto.getRandomValues(new Uint32Array(4)), part => part.toString(36)).join('-');
+    let port: MessagePort | undefined;
     const reads = new Map<number, {resolve(bytes: Uint8Array): void; reject(error: Error): void}>();
     let nextRead = 0;
     let latest = options.bytes;
     let opened = false;
-    const post = (message: ToFrame) => frame.contentWindow?.postMessage(message, '*');
+    const post = (message: ToFrame) => port?.postMessage(message);
     const rejectReads = () => {
         for (const {reject} of reads.values()) reject(new Error('The editor could not read its content.'));
         reads.clear();
     };
-    const receive = (event: MessageEvent) => {
-        if (event.source !== frame.contentWindow) return;
-        const message = event.data as FromFrame;
-        if (message.type === 'ready') {
-            // Moving a frame in the page, as docking a tab does, loads it again. It then goes on from its last content.
-            post({type: 'open', bytes: latest, mime: options.mime, locale: options.locale, dark: options.dark});
-            for (const id of reads.keys()) post({type: 'read', id});
-        } else if (message.type === 'content') {
+    const receive = ({data: message}: MessageEvent<FromFrame>) => {
+        if (message.type === 'content') {
             latest = message.bytes;
             const first = !opened;
             opened = true;
@@ -54,8 +52,18 @@ export function openFrame(parent: HTMLElement, options: FrameOptions) {
             if (!opened) options.failed();
         }
     };
-    browser.addEventListener('message', receive);
-    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">` +
+    // Moving a frame in the page, as docking a tab does, loads it again. It then goes on from its last content.
+    frame.addEventListener('load', () => {
+        port?.close();
+        const channel = new MessageChannel();
+        port = channel.port1;
+        port.onmessage = receive;
+        const connect: FrameConnect = {type: 'connect', key};
+        frame.contentWindow!.postMessage(connect, '*', [channel.port2]);
+        post({type: 'open', bytes: latest, mime: options.mime, locale: options.locale, dark: options.dark});
+        for (const id of reads.keys()) post({type: 'read', id});
+    });
+    frame.srcdoc = `<!doctype html><html data-key="${key}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">` +
         `</head><body><script>${storage}</script><script>${options.script}</script></body></html>`;
     parent.append(frame);
     return {
@@ -65,7 +73,7 @@ export function openFrame(parent: HTMLElement, options: FrameOptions) {
             post({type: 'read', id});
         }),
         dispose() {
-            browser.removeEventListener('message', receive);
+            port?.close();
             rejectReads();
             frame.remove();
         }

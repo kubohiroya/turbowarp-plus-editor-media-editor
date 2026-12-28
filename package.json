@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-plus-editor-media-editor",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Bitmap, SVG and sound file editors for the file tabs of TurboWarp Plus Editor",
   "type": "module",
   "license": "MPL-2.0",
