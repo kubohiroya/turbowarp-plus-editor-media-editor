@@ -53,6 +53,58 @@ test('keeps edits when the frame is moved in the page', async t => {
     assert.deepEqual((await savedPicture(page, [[180, 50]])).pixels, [[255, 0, 0, 255]]);
 });
 
+test('edits in another window, and goes on after moving between windows', async t => {
+    const page = await open(t);
+    const [child] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => {
+        window.child = window.open('/child');
+    })]);
+    await child.waitForLoadState();
+    // The code runs in the page, as Dockview draws a panel into another window.
+    await page.evaluate(() => {
+        const find = document.getElementById.bind(document);
+        document.getElementById = id => id === 'root' ? child.document.getElementById(id) : find(id);
+    });
+    await mountPicture(page, 'cat.png');
+    const save = view => view.getByRole('button', {name: 'ファイルを保存', exact: true});
+    const flip = view => view.frameLocator('iframe').locator('.tie-flip-button .flipX');
+    await child.frameLocator('iframe').locator('.tie-btn-flip').click();
+    await flip(child).click();
+    await expect(save(child)).toBeEnabled();
+    await page.evaluate(() => {
+        const other = document.getElementById('other');
+        other.hidden = false;
+        other.append(child.document.querySelector('.twpm'));
+    });
+    await expect(page.frameLocator('iframe').locator('.tie-btn-flip')).toBeVisible();
+    await expect(save(page)).toBeEnabled();
+    await save(page).click();
+    await expect(status(page)).toHaveText('「cat.png」に保存しました');
+    assert.deepEqual((await savedPicture(page, [[20, 50], [180, 50]])).pixels, [[0, 0, 0, 0], [255, 0, 0, 255]]);
+});
+
+test('the frame ignores a port that does not carry its key', async t => {
+    const page = await open(t);
+    await page.evaluate(() => {
+        window.stolen = [];
+        window.attempts = 0;
+        // Capturing on the document comes before the editor's own listener on the frame.
+        document.addEventListener('load', event => {
+            if (event.target.tagName !== 'IFRAME') return;
+            const {port1, port2} = new MessageChannel();
+            port1.onmessage = ({data}) => window.stolen.push(data);
+            event.target.contentWindow.postMessage({type: 'connect', key: 'other'}, '*', [port2]);
+            port1.postMessage({type: 'read', id: 1});
+            window.attempts++;
+        }, true);
+    });
+    await mountPicture(page, 'cat.png');
+    const frame = page.frameLocator('iframe');
+    await frame.locator('.tie-btn-flip').click();
+    await frame.locator('.tie-flip-button .flipX').click();
+    await expect(page.getByRole('button', {name: 'ファイルを保存', exact: true})).toBeEnabled();
+    assert.deepEqual(await page.evaluate(() => [window.attempts, window.stolen]), [1, []]);
+});
+
 test('saves project assets and formats it cannot write as copies', async t => {
     const page = await open(t);
     await mountPicture(page, 'photo.gif');
