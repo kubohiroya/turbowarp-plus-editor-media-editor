@@ -76,7 +76,8 @@ export async function openAudio(parent: HTMLElement, {bytes, locale, changed}: {
         regions.clearRegions();
         selection = undefined;
         refresh();
-        await surfer.loadBlob(new Blob([encodeWav(sound)], {type: 'audio/wav'}));
+        // WebKit may defer the media element's metadata until playback. The decoded sound already has a duration.
+        await surfer.loadBlob(new Blob([encodeWav(sound)], {type: 'audio/wav'}), undefined, soundLength(sound) / sound.rate);
         refresh();
     };
     const show = (next: Sound) => {
