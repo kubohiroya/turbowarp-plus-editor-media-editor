@@ -97,3 +97,47 @@ test('draws the waveform before the player reports its duration', async t => {
     await expect(status(page)).toHaveText('');
     await expect(page.locator('.twpm-audio-time')).toHaveText('0.00 / 1.00');
 });
+
+test('the host can distinguish failure, newer edits, completed and disposed audio saves', async t => {
+    const page = await open(t);
+    await mountSound(page);
+    await expect(page.locator('.twpm-audio-time')).toHaveText('0.00 / 1.00');
+    await page.evaluate(() => {
+        rootSession.dispose();
+        mountFile({name: 'sound.wav', bytes: wav, save() {
+            window.write = Promise.withResolvers();
+            return write.promise;
+        }});
+    });
+    await expect(page.locator('.twpm-audio-time')).toHaveText('0.00 / 1.00');
+    const box = await page.locator('.twpm-audio-wave').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * .75, box.y + 60, {steps: 8});
+    await page.mouse.up();
+    await page.getByRole('button', {name: '選択範囲だけ残す'}).click();
+    const startSave = async () => {
+        await page.evaluate(() => {window.write = undefined; window.saving = rootSession.saveWithResult();});
+        await page.waitForFunction(() => window.write);
+    };
+    const finishSave = () => page.evaluate(async () => {
+        write.resolve('sound.wav');
+        return [(await saving).status, rootSession.isDirty()];
+    });
+    await startSave();
+    assert.deepEqual(await page.evaluate(async () => {
+        write.reject(new Error('write rejected'));
+        const result = await saving;
+        return [result.status, result.cause.message, rootSession.isDirty()];
+    }), ['failed', 'write rejected', true]);
+    await startSave();
+    await page.getByRole('button', {name: '元に戻す'}).click();
+    await expect(page.locator('.twpm-audio-time')).toHaveText('0.00 / 1.00');
+    assert.deepEqual(await finishSave(), ['still-dirty', true]);
+    await startSave();
+    assert.deepEqual(await finishSave(), ['saved', false]);
+    await page.getByRole('button', {name: 'やり直す'}).click();
+    await startSave();
+    await page.evaluate(() => rootSession.dispose());
+    assert.equal((await finishSave())[0], 'cancelled');
+});

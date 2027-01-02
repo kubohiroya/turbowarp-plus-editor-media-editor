@@ -54,10 +54,15 @@ export type MediaEditorOptions = {
     /** The host's own shortcut saves the tab, so Ctrl/Cmd + S outside a frame is left to it. */
     hostSaveShortcut?: boolean;
 };
+export type MediaSaveResult =
+    | {status: 'saved' | 'cancelled' | 'still-dirty'}
+    | {status: 'failed'; cause: unknown};
+
 export type MediaEditorSession = {
     /** Saving writes a new file instead of this one. */
     readonly copy: boolean;
     save(): Promise<void>;
+    saveWithResult(): Promise<MediaSaveResult>;
     isDirty(): boolean;
     /** The edited file, a moment behind the screen, or undefined with nothing to save. */
     readUnsaved(): Uint8Array | undefined;
@@ -163,27 +168,37 @@ export function mountMediaEditor(parent: HTMLElement, options: MediaEditorOption
         editor = undefined;
         refresh(message.failed);
     };
-    const save = async () => {
-        if (!editor || saving || disposed) return;
+    const saveWithResult = async (): Promise<MediaSaveResult> => {
+        const active = editor;
+        if (disposed || !active || !baseline) return {status: 'cancelled'};
+        if (saving) return {status: 'still-dirty'};
         saving = true;
         refresh();
         let result: string | undefined;
         try {
             const known = latest;
-            const bytes = await editor.read();
-            if (disposed || same(bytes, baseline!)) return;
-            const savedName = await options.save({bytes, name, copy});
-            baseline = bytes;
-            // An edit made while saving has reported newer content, and stays unsaved.
+            const bytes = await active.read();
+            if (disposed || active !== editor) return {status: 'cancelled'};
+            if (!same(bytes, baseline)) {
+                const savedName = await options.save({bytes, name, copy});
+                if (disposed || active !== editor) return {status: 'cancelled'};
+                baseline = bytes;
+                result = message.saved(savedName);
+            }
+            // If a newer edit arrived during the write it is still unsaved.
             if (latest === known) latest = bytes;
-            result = message.saved(savedName);
-        } catch (error) {
-            result = error instanceof Error && error.message || message.saveFailed;
+            else if (!same(latest!, baseline)) result = message.unsaved;
+        } catch (cause) {
+            if (disposed || active !== editor) return {status: 'cancelled'};
+            result = cause instanceof Error && cause.message || message.saveFailed;
+            return {status: 'failed', cause};
         } finally {
             saving = false;
-            if (!disposed) update(latest ?? baseline!, result);
+            if (!disposed && active === editor) update(latest ?? baseline, result);
         }
+        return {status: dirty ? 'still-dirty' : 'saved'};
     };
+    const save = async () => {await saveWithResult();};
     saveButton.addEventListener('click', () => void save());
     root.addEventListener('keydown', event => {
         if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's' || options.hostSaveShortcut) return;
@@ -219,7 +234,7 @@ export function mountMediaEditor(parent: HTMLElement, options: MediaEditorOption
 
     return {
         copy,
-        save,
+        save, saveWithResult,
         isDirty: () => dirty,
         readUnsaved: () => dirty ? latest : undefined,
         dispose() {

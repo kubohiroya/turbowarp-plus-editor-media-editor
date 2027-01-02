@@ -34,7 +34,7 @@ export async function open(t) {
                 window.keys = [];
                 document.addEventListener('keydown', event => window.keys.push(event.key));
                 window.mountFile = (options, id = 'root') => window[id + 'Session'] = mountMediaEditor(document.getElementById(id), {
-                    locale: 'ja', ...options, save: async file => {window.saved.push(file); return file.copy ? 'copy-' + file.name : file.name;}});
+                    locale: 'ja', save: async file => {window.saved.push(file); return file.copy ? 'copy-' + file.name : file.name;}, ...options});
                 </script>`});
     });
     await page.goto(origin);
